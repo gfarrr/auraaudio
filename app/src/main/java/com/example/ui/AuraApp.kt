@@ -409,7 +409,6 @@ fun AuraApp(viewModel: MusicViewModel) {
                             isBitPerfect = isBitPerfect,
                             isPlaying = isPlaying,
                             fftBandsFlow = viewModel.fftBands,
-                    onFftVisibilityChange = onFftVisibilityChange,
                             onFftVisibilityChange = onFftVisibilityChange,
                             customPresets = customEqPresets,
                             pinnedPresetNames = pinnedPresetNames,
@@ -508,6 +507,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                     playbackPitch = playbackPitch,
                     onSetPlaybackPitch = { pitch -> viewModel.setPlaybackPitch(pitch) },
                     fftBandsFlow = viewModel.fftBands,
+                    onFftVisibilityChange = onFftVisibilityChange,
                     queueFlow = viewModel.queue,
                     onPlayQueueSong = onPlayQueueSong
                 )
