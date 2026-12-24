@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,8 +57,9 @@ fun AuraApp(viewModel: MusicViewModel) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
-    val fftBands by viewModel.fftBands.collectAsStateWithLifecycle()
-    val currentPositionMs by viewModel.currentPosition.collectAsStateWithLifecycle()
+    // fftBands/currentPosition are intentionally NOT collected here: they emit
+    // at frame rate and would recompose the whole UI. Leaf composables
+    // (visualizer, seekbar, mini player, synced lyrics) collect the flows.
     val durationMs by viewModel.duration.collectAsStateWithLifecycle()
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -119,13 +121,13 @@ fun AuraApp(viewModel: MusicViewModel) {
     val onSearchQueryChange = remember(viewModel) { { query: String -> viewModel.setSearchQuery(query) } }
     val onFilterChange = remember(viewModel) { { filter: String -> viewModel.setFormatFilter(filter) } }
     val onFolderChange = remember(viewModel) { { folder: String -> viewModel.setFolderFilter(folder) } }
-    val onSongClick = remember(viewModel) { { song: Song -> viewModel.playSong(song, allSongs) } }
+    val onSongClick = remember(viewModel) { { song: Song -> viewModel.playSong(song) } }
     val onToggleFavorite = remember(viewModel) { { song: Song -> viewModel.toggleFavorite(song) } }
     val onAddSongToPlaylist = remember(viewModel) { { pId: Long, sId: Long -> viewModel.addSongToPlaylist(pId, sId) } }
     val onDeleteSong = remember(viewModel) { { song: Song, del: Boolean -> viewModel.deleteSong(song, del) } }
     val onRescanClick = remember(viewModel) { { viewModel.scanDeviceSongs() } }
     val onOpenLyricsForSong = remember(viewModel) { { song: Song ->
-        viewModel.playSong(song, allSongs)
+        viewModel.playSong(song)
         viewModel.setSelectedTab(3)
     } }
     val onAddCustomFolderPath = remember(viewModel) { { path: String -> viewModel.addCustomFolderPath(path) } }
@@ -171,6 +173,8 @@ fun AuraApp(viewModel: MusicViewModel) {
     val onOpenLyrics = remember(viewModel) { { viewModel.setSelectedTab(3) } }
     val onSetPlaybackMode = remember(viewModel) { { mode: com.example.ui.viewmodel.PlaybackMode -> viewModel.setPlaybackMode(mode) } }
     val onDismissFullPlayer = remember(viewModel) { { viewModel.setFullPlayerVisible(false) } }
+    val onPlayQueueSong = remember(viewModel) { { song: Song -> viewModel.playSong(song, viewModel.queue.value) } }
+    val onFftVisibilityChange = remember(viewModel) { { visible: Boolean -> viewModel.setFftVisible(visible) } }
     
     // Smoothly animate to selected tab when changed externally
     LaunchedEffect(selectedTab) {
@@ -188,10 +192,14 @@ fun AuraApp(viewModel: MusicViewModel) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (isLightTheme) Modifier.background(AmoledBackground) else Modifier.senjaBackdrop())
+    ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-        containerColor = AmoledBackground,
+        containerColor = Color.Transparent,
         bottomBar = {
             AnimatedVisibility(
                 visible = !isFullPlayerVisible,
@@ -200,7 +208,6 @@ fun AuraApp(viewModel: MusicViewModel) {
             ) {
                 Column(
                     modifier = Modifier
-                        .background(AmoledBackground)
                         .windowInsetsPadding(WindowInsets.navigationBars)
                 ) {
                 // Persistent Mini Player Floating bar at bottom
@@ -209,11 +216,12 @@ fun AuraApp(viewModel: MusicViewModel) {
                     MiniPlayer(
                         song = displaySong,
                         isPlaying = isPlaying,
-                        progressMs = if (currentSong != null) currentPositionMs else 0L,
+                        currentPositionFlow = viewModel.currentPosition,
+                        hasCurrentSong = currentSong != null,
                         durationMs = if (currentSong != null) durationMs else displaySong.duration,
                         onPlayPauseClick = {
                             if (currentSong == null) {
-                                viewModel.playSong(displaySong, allSongs)
+                                viewModel.playSong(displaySong)
                             } else {
                                 viewModel.togglePlayPause()
                             }
@@ -221,7 +229,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                         onNextClick = { viewModel.nextSong() },
                         onClick = {
                             if (currentSong == null) {
-                                viewModel.playSong(displaySong, allSongs)
+                                viewModel.playSong(displaySong)
                             }
                             viewModel.setFullPlayerVisible(true)
                         }
@@ -233,13 +241,10 @@ fun AuraApp(viewModel: MusicViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .height(66.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF0F0F10),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.08f)
-                    ),
+                        .height(66.dp)
+                        .senjaGlass(RoundedCornerShape(24.dp), tintAlpha = 0.62f, borderBrush = GlassBorderBrush),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Transparent,
                     shadowElevation = 0.dp,
                     tonalElevation = 0.dp
                 ) {
@@ -261,7 +266,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                                 label = "nav_icon_scale"
                             )
                             val iconColor by animateColorAsState(
-                                targetValue = if (isSelected) PrimaryPurpleGlow else Color.White.copy(alpha = 0.60f),
+                                targetValue = if (isSelected) SenjaCyanLight else Color.White.copy(alpha = 0.60f),
                                 animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                                 label = "nav_icon_color"
                             )
@@ -292,7 +297,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                                                 modifier = Modifier
                                                     .size(38.dp)
                                                     .clip(CircleShape)
-                                                    .background(PrimaryPurple.copy(alpha = 0.22f))
+                                                    .background(Brush.linearGradient(listOf(SenjaCyan.copy(alpha = 0.30f), SenjaOrange.copy(alpha = 0.30f))))
                                             )
                                         }
                                         Icon(
@@ -315,7 +320,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                                                 .width(12.dp)
                                                 .height(2.5.dp)
                                                 .clip(RoundedCornerShape(1.5.dp))
-                                                .background(PrimaryPurpleGlow)
+                                                .background(SenjaGradientBrush)
                                         )
                                     }
                                 }
@@ -335,7 +340,7 @@ fun AuraApp(viewModel: MusicViewModel) {
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = true,
-                beyondViewportPageCount = 1,
+                beyondViewportPageCount = 0,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 Box(
@@ -403,7 +408,9 @@ fun AuraApp(viewModel: MusicViewModel) {
                             trebleBoost = trebleBoost,
                             isBitPerfect = isBitPerfect,
                             isPlaying = isPlaying,
-                            fftBands = fftBands,
+                            fftBandsFlow = viewModel.fftBands,
+                    onFftVisibilityChange = onFftVisibilityChange,
+                            onFftVisibilityChange = onFftVisibilityChange,
                             customPresets = customEqPresets,
                             pinnedPresetNames = pinnedPresetNames,
                             favoritePresetNames = favoritePresetNames,
@@ -427,7 +434,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                         3 -> LyricsScreen(
                             song = currentSong,
                             lyricsLines = lyricsLines,
-                            currentPositionMs = currentPositionMs,
+                            currentPositionFlow = viewModel.currentPosition,
                             isFetchingLyrics = isFetchingLyrics,
                             onSeekTo = onSeekTo,
                             onSyncOnlineClick = onSyncOnlineClick,
@@ -469,7 +476,7 @@ fun AuraApp(viewModel: MusicViewModel) {
                 NowPlayingScreen(
                     song = currentSong,
                     isPlaying = isPlaying,
-                    currentPositionMs = currentPositionMs,
+                    currentPositionFlow = viewModel.currentPosition,
                     durationMs = durationMs,
                     repeatMode = repeatMode,
                     isShuffle = isShuffle,
@@ -500,7 +507,9 @@ fun AuraApp(viewModel: MusicViewModel) {
                     onSetPlaybackSpeed = onSetPlaybackSpeed,
                     playbackPitch = playbackPitch,
                     onSetPlaybackPitch = { pitch -> viewModel.setPlaybackPitch(pitch) },
-                    fftBands = fftBands
+                    fftBandsFlow = viewModel.fftBands,
+                    queueFlow = viewModel.queue,
+                    onPlayQueueSong = onPlayQueueSong
                 )
             }
         }
@@ -535,8 +544,8 @@ fun AuraApp(viewModel: MusicViewModel) {
                 Surface(
                     onClick = { viewModel.clearAutoSwitchNotification() },
                     shape = RoundedCornerShape(24.dp),
-                    color = Color(0xF0141624),
-                    border = BorderStroke(1.dp, PrimaryPurpleGlow.copy(alpha = 0.7f)),
+                    color = Color(0xE6121C28),
+                    border = BorderStroke(1.dp, GlassBorderBrush),
                     shadowElevation = 12.dp,
                     modifier = Modifier.clip(RoundedCornerShape(24.dp))
                 ) {
