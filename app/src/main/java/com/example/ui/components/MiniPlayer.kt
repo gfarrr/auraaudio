@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.model.Song
 import com.example.ui.theme.*
@@ -37,7 +38,8 @@ import com.example.util.toCoverModel
 fun MiniPlayer(
     song: Song?,
     isPlaying: Boolean,
-    progressMs: Long,
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
+    hasCurrentSong: Boolean = true,
     durationMs: Long,
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -46,7 +48,6 @@ fun MiniPlayer(
 ) {
     if (song == null) return
 
-    val progressFraction = if (durationMs > 0) (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     var currentRotation by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var currentWave1 by remember { androidx.compose.runtime.mutableFloatStateOf(0.3f) }
@@ -104,22 +105,19 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.62f, borderBrush = GlassBorderBrush)
             .clickable { onClick() }
             .testTag("mini_player"),
-        color = CardSurface,
-        tonalElevation = 8.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Column {
-            // Linear Progress Track Line at top
-            LinearProgressIndicator(
-                progress = { progressFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp),
-                color = PrimaryPurple,
-                trackColor = BorderSubtle
+            // Gradient progress line; collects position at this leaf only
+            MiniPlayerProgress(
+                currentPositionFlow = currentPositionFlow,
+                hasCurrentSong = hasCurrentSong,
+                durationMs = durationMs
             )
 
             Row(
@@ -136,7 +134,7 @@ fun MiniPlayer(
                         .rotate(activeRotation)
                         .background(
                             Brush.sweepGradient(
-                                listOf(Color(0xFF1E1F2E), PrimaryPurple, Color(0xFF1E1F2E))
+                                listOf(Color(0xFF12222E), SenjaCyan, SenjaOrange, Color(0xFF12222E))
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -236,13 +234,13 @@ fun MiniPlayer(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(PrimaryPurple)
+                        .background(SenjaGradientBrush)
                         .testTag("mini_player_play_pause")
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Jeda" else "Putar",
-                        tint = TextPrimary,
+                        tint = Color(0xFF06202B),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -265,5 +263,32 @@ fun MiniPlayer(
                 }
             }
         }
+    }
+}
+
+
+/** Leaf progress bar: the only part of the mini player that collects position. */
+@Composable
+private fun MiniPlayerProgress(
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
+    hasCurrentSong: Boolean,
+    durationMs: Long
+) {
+    val progressMs by currentPositionFlow.collectAsStateWithLifecycle()
+    val fraction = if (hasCurrentSong && durationMs > 0) {
+        (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .background(Color.White.copy(alpha = 0.10f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(SenjaGradientBrush)
+        )
     }
 }

@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.*
 import kotlin.math.*
 
@@ -63,7 +63,8 @@ fun RealtimeSpectrumVisualizer(
     val currentBassBoost by rememberUpdatedState(bassBoost)
     val currentTrebleBoost by rememberUpdatedState(trebleBoost)
 
-    // 60 FPS animation ticker for Attack, Release, Gravity Physics & Noise Gate
+    // ~30 FPS animation ticker for Attack, Release, Gravity Physics & Noise Gate.
+    // Only runs while this composable is on screen and playback is active.
     LaunchedEffect(currentIsPlaying) {
         if (!currentIsPlaying) {
             animHeights.fill(0f)
@@ -75,7 +76,9 @@ fun RealtimeSpectrumVisualizer(
         var lastTimeNanos = System.nanoTime()
         while (true) {
             withFrameNanos { frameTimeNanos ->
-                val dt = ((frameTimeNanos - lastTimeNanos) / 1_000_000f).coerceIn(1f, 50f) / 1000f
+                // Pace to ~30fps: ignore display frames that arrive too soon
+                if (frameTimeNanos - lastTimeNanos < 33_000_000L) return@withFrameNanos
+                val dt = ((frameTimeNanos - lastTimeNanos) / 1_000_000f).coerceIn(1f, 66f) / 1000f
                 lastTimeNanos = frameTimeNanos
 
                 // Ultra-fast attack (~8ms) for sharp beat transients, smooth natural decay (~90ms)
@@ -139,13 +142,9 @@ fun RealtimeSpectrumVisualizer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(Color(0x22FFFFFF), Color(0x0CFFFFFF))),
-                RoundedCornerShape(12.dp)
-            ),
-        color = CardSurface
+            .senjaGlass(RoundedCornerShape(16.dp), tintAlpha = 0.45f),
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (showGroupHeader) {
@@ -173,9 +172,9 @@ fun RealtimeSpectrumVisualizer(
             }
 
             // Cached static brushes to eliminate per-frame allocations
-            val bassBrush = remember(pink) { Brush.verticalGradient(listOf(pink, Color(0xFFFF2A85), Color(0xFFD50057))) }
-            val vocalBrush = remember(purpleGlow, purple) { Brush.verticalGradient(listOf(purpleGlow, purple, Color(0xFF6200EA))) }
-            val trebleBrush = remember(cyan) { Brush.verticalGradient(listOf(cyan, Color(0xFF00E5FF), Color(0xFF00B0FF))) }
+            val bassBrush = remember(pink) { Brush.verticalGradient(listOf(SenjaAmber, pink, SenjaOrangeDeep)) }
+            val vocalBrush = remember(purpleGlow, purple) { Brush.verticalGradient(listOf(purpleGlow, SenjaCyan, SenjaCyanDeep)) }
+            val trebleBrush = remember(cyan) { Brush.verticalGradient(listOf(SenjaCyanLight, cyan, SenjaOrange)) }
 
             SpectrumBarsCanvas(
                 barCount = barCount,
@@ -274,4 +273,39 @@ private fun SpectrumBarsCanvas(
             }
         }
     }
+}
+
+
+/**
+ * Leaf entry point: collects [fftBandsFlow] here so frame-rate FFT updates
+ * recompose only the visualizer, never the screen or app around it.
+ * When the visualizer leaves composition, collection stops with it.
+ */
+@Composable
+fun RealtimeSpectrumVisualizerLeaf(
+    isPlaying: Boolean,
+    fftBandsFlow: kotlinx.coroutines.flow.StateFlow<FloatArray>,
+    bandGains: List<Float> = List(10) { 0f },
+    bassBoost: Int = 0,
+    trebleBoost: Int = 0,
+    height: Dp = 50.dp,
+    showGroupHeader: Boolean = true,
+    onVisibilityChange: ((Boolean) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    DisposableEffect(onVisibilityChange) {
+        onVisibilityChange?.invoke(true)
+        onDispose { onVisibilityChange?.invoke(false) }
+    }
+    val fftBands by fftBandsFlow.collectAsStateWithLifecycle()
+    RealtimeSpectrumVisualizer(
+        isPlaying = isPlaying,
+        fftBands = fftBands,
+        bandGains = bandGains,
+        bassBoost = bassBoost,
+        trebleBoost = trebleBoost,
+        height = height,
+        showGroupHeader = showGroupHeader,
+        modifier = modifier
+    )
 }

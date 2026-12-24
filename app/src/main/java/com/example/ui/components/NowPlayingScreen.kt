@@ -16,6 +16,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -79,7 +81,7 @@ fun formatMs(ms: Long): String {
 fun NowPlayingScreen(
     song: Song?,
     isPlaying: Boolean,
-    currentPositionMs: Long,
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
     durationMs: Long,
     repeatMode: RepeatMode,
     isShuffle: Boolean,
@@ -110,7 +112,10 @@ fun NowPlayingScreen(
     onSetPlaybackSpeed: (Float) -> Unit = {},
     playbackPitch: Float = 1.0f,
     onSetPlaybackPitch: (Float) -> Unit = {},
-    fftBands: FloatArray = FloatArray(32) { 0f },
+    fftBandsFlow: kotlinx.coroutines.flow.StateFlow<FloatArray>? = null,
+    onFftVisibilityChange: ((Boolean) -> Unit)? = null,
+    queueFlow: kotlinx.coroutines.flow.StateFlow<List<Song>>? = null,
+    onPlayQueueSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (song == null) return
@@ -120,29 +125,25 @@ fun NowPlayingScreen(
     var showPlaybackModeDialog by remember { mutableStateOf(false) }
     var showPlaybackSpeedDialog by remember { mutableStateOf(false) }
     var showPlaybackPitchDialog by remember { mutableStateOf(false) }
-    var sliderPosition by remember { mutableFloatStateOf(-1f) }
-    val effectivePosition = if (sliderPosition >= 0f) sliderPosition.toLong() else currentPositionMs
-
+    var showQueueSheet by remember { mutableStateOf(false) }
     var showCoverLyrics by remember { mutableStateOf(false) }
-    val coverLyricsListState = rememberLazyListState()
 
-    val coverActiveIndex = remember(lyricsLines, currentPositionMs) {
-        if (lyricsLines.isEmpty()) -1
-        else {
-            val idx = lyricsLines.indexOfLast { it.timeMs <= currentPositionMs }
-            if (idx >= 0) idx else 0
+    // Cover palette glow (extracted off the main thread, Senja fallback)
+    val coverContext = androidx.compose.ui.platform.LocalContext.current
+    val coverPalette by produceState<com.example.util.MonetPalette?>(
+        initialValue = null, song.id
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.example.util.MonetColorExtractor.extractPaletteFromSong(coverContext, song)
+            }.getOrNull()
         }
     }
-
-    // Smooth auto scroll for compact cover lyrics
-    LaunchedEffect(coverActiveIndex, showCoverLyrics) {
-        if (showCoverLyrics && coverActiveIndex >= 0 && coverActiveIndex < lyricsLines.size) {
-            coverLyricsListState.animateScrollToItem(
-                index = coverActiveIndex,
-                scrollOffset = 0
-            )
-        }
-    }
+    val coverGlowColor by animateColorAsState(
+        targetValue = coverPalette?.primaryAccent ?: SenjaCyan,
+        animationSpec = tween(durationMillis = 450),
+        label = "cover_glow"
+    )
 
     // Smooth Infinite Breathing Transition for glowing aura
     val auraTransition = rememberInfiniteTransition(label = "aura_pulse")
@@ -169,15 +170,7 @@ fun NowPlayingScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF131524),
-                        AmoledBackground,
-                        Color(0xFF0A0B12)
-                    )
-                )
-            )
+            .senjaBackdrop()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 8.dp)
@@ -346,8 +339,9 @@ fun NowPlayingScreen(
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        PrimaryPurpleGlow.copy(alpha = 0.55f),
-                                        NeonCyan.copy(alpha = 0.35f),
+                                        coverGlowColor.copy(alpha = 0.55f),
+                                        SenjaCyan.copy(alpha = 0.30f),
+                                        SenjaOrange.copy(alpha = 0.18f),
                                         Color.Transparent
                                     )
                                 )
@@ -363,14 +357,8 @@ fun NowPlayingScreen(
                             scaleY = albumCoverScale
                         }
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF1B1D2C))
-                        .border(
-                            1.dp,
-                            Brush.linearGradient(
-                                listOf(Color(0x66FFFFFF), Color(0x11FFFFFF), PrimaryPurple)
-                            ),
-                            RoundedCornerShape(24.dp)
-                        )
+                        .background(Color(0xCC121C28))
+                        .border(1.dp, GlassBorderBrush, RoundedCornerShape(24.dp))
                         .clickable { showCoverLyrics = !showCoverLyrics }
                         .testTag("now_playing_album_art_box"),
                     contentAlignment = Alignment.Center
@@ -422,7 +410,7 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0xFA0F111D))
+                                .background(Color(0xF20B141F))
                                 .padding(12.dp)
                         ) {
                             Column(
@@ -528,61 +516,14 @@ fun NowPlayingScreen(
                                         }
                                     }
                                 } else {
-                                    LazyColumn(
-                                        state = coverLyricsListState,
+                                    CoverLyricsList(
+                                        lyricsLines = lyricsLines,
+                                        currentPositionFlow = currentPositionFlow,
+                                        onSeekTo = onSeekTo,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .weight(1f),
-                                        contentPadding = PaddingValues(vertical = 110.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        itemsIndexed(lyricsLines) { index, line ->
-                                            val isActive = index == coverActiveIndex
-
-                                            val animatedColor by animateColorAsState(
-                                                targetValue = if (isActive) NeonCyan else Color.White.copy(alpha = 0.45f),
-                                                animationSpec = tween(300),
-                                                label = "coverLyricColor"
-                                            )
-
-                                            val animatedScale by animateFloatAsState(
-                                                targetValue = if (isActive) 1.08f else 0.92f,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                                                label = "coverLyricScale"
-                                            )
-
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .scale(animatedScale)
-                                                    .clickable { onSeekTo(line.timeMs) }
-                                                    .padding(horizontal = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = line.text,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        color = animatedColor,
-                                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                                        fontSize = if (isActive) 14.sp else 12.sp,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                )
-                                                if (!line.translation.isNullOrEmpty()) {
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = line.translation,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = if (isActive) NeonPink.copy(alpha = 0.9f) else TextMuted,
-                                                            fontSize = if (isActive) 11.sp else 9.sp,
-                                                            textAlign = TextAlign.Center
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                            .weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -836,47 +777,27 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(spacerSmall))
 
-            // 5. Progress Bar (Slider & Timers: Current Time -------- Total Time)
-            Column(
+            // 5. Progress Bar (gradient seekbar leaf + timers)
+            NowPlayingSeekBar(
+                currentPositionFlow = currentPositionFlow,
+                durationMs = durationMs,
+                onSeekTo = onSeekTo,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
-            ) {
-                Slider(
-                    value = effectivePosition.toFloat(),
-                    onValueChange = { sliderPosition = it },
-                    onValueChangeFinished = {
-                        if (sliderPosition >= 0f) {
-                            onSeekTo(sliderPosition.toLong())
-                            sliderPosition = -1f
-                        }
-                    },
-                    valueRange = 0f..(if (durationMs > 0) durationMs.toFloat() else 1f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = PrimaryPurpleGlow,
-                        activeTrackColor = PrimaryPurple,
-                        inactiveTrackColor = BorderSubtle
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("now_playing_slider")
-                )
+            )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = formatMs(effectivePosition),
-                        style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                    )
-                    Text(
-                        text = formatMs(durationMs),
-                        style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                    )
-                }
+            // Slim spectrum visualizer (leaf, visible only in full player)
+            if (fftBandsFlow != null) {
+                Spacer(modifier = Modifier.height(spacerSmall))
+                RealtimeSpectrumVisualizerLeaf(
+                    isPlaying = isPlaying,
+                    fftBandsFlow = fftBandsFlow,
+                    height = 34.dp,
+                    showGroupHeader = false,
+                    onVisibilityChange = onFftVisibilityChange,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 28.dp))
@@ -904,6 +825,7 @@ fun NowPlayingScreen(
                     onClick = onPreviousClick,
                     modifier = Modifier
                         .size(52.dp)
+                        .senjaGlass(CircleShape, tintAlpha = 0.45f)
                         .testTag("now_playing_prev")
                 ) {
                     Icon(
@@ -919,11 +841,8 @@ fun NowPlayingScreen(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(PrimaryPurple, NeonCyan)
-                            )
-                        )
+                        .background(SenjaGradientBrush)
+                        .border(1.dp, GlassBorderBrush, CircleShape)
                         .clickable { onPlayPauseClick() }
                         .testTag("now_playing_main_play_pause"),
                     contentAlignment = Alignment.Center
@@ -931,7 +850,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Jeda" else "Putar",
-                        tint = TextPrimary,
+                        tint = Color(0xFF06202B),
                         modifier = Modifier.size(36.dp)
                     )
                 }
@@ -941,6 +860,7 @@ fun NowPlayingScreen(
                     onClick = onNextClick,
                     modifier = Modifier
                         .size(52.dp)
+                        .senjaGlass(CircleShape, tintAlpha = 0.45f)
                         .testTag("now_playing_next")
                 ) {
                     Icon(
@@ -975,11 +895,11 @@ fun NowPlayingScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .senjaGlass(RoundedCornerShape(22.dp), tintAlpha = 0.55f, borderBrush = GlassBorderBrush)
                     .testTag("now_playing_floating_menu"),
                 shape = RoundedCornerShape(22.dp),
-                color = CardSurface.copy(alpha = 0.85f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryPurpleGlow.copy(alpha = 0.4f)),
-                shadowElevation = 6.dp
+                color = Color.Transparent,
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -1078,6 +998,37 @@ fun NowPlayingScreen(
                             )
                             Text(
                                 text = "Lirik",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            )
+                        }
+                    }
+
+                    // Antrian Chip
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showQueueSheet = true }
+                            .testTag("now_playing_shortcut_queue"),
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QueueMusic,
+                                contentDescription = null,
+                                tint = SenjaOrange,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Antrian",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
@@ -1285,5 +1236,320 @@ fun NowPlayingScreen(
             onPitchSelected = onSetPlaybackPitch,
             onDismiss = { showPlaybackPitchDialog = false }
         )
+    }
+
+    if (showQueueSheet && queueFlow != null) {
+        QueueBottomSheet(
+            queueFlow = queueFlow,
+            currentSongId = song.id,
+            isPlaying = isPlaying,
+            onPlayQueueSong = { queued ->
+                onPlayQueueSong(queued)
+                showQueueSheet = false
+            },
+            onDismiss = { showQueueSheet = false }
+        )
+    }
+}
+
+/** Leaf cover-lyrics list: only this composable collects playback position. */
+@Composable
+private fun CoverLyricsList(
+    lyricsLines: List<LrcLine>,
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentPositionMs by currentPositionFlow.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val activeIndex = remember(lyricsLines, currentPositionMs) {
+        if (lyricsLines.isEmpty()) -1
+        else {
+            val idx = lyricsLines.indexOfLast { it.timeMs <= currentPositionMs }
+            if (idx >= 0) idx else 0
+        }
+    }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0 && activeIndex < lyricsLines.size) {
+            listState.animateScrollToItem(index = activeIndex, scrollOffset = 0)
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        itemsIndexed(lyricsLines) { index, line ->
+            val isActive = index == activeIndex
+            val animatedColor by animateColorAsState(
+                targetValue = if (isActive) SenjaCyanLight else Color.White.copy(alpha = 0.45f),
+                animationSpec = tween(300),
+                label = "coverLyricColor"
+            )
+            val animatedScale by animateFloatAsState(
+                targetValue = if (isActive) 1.08f else 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                label = "coverLyricScale"
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scale(animatedScale)
+                    .clickable { onSeekTo(line.timeMs) }
+                    .padding(horizontal = 6.dp)
+            ) {
+                Text(
+                    text = line.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = animatedColor,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = if (isActive) 14.sp else 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                )
+                if (!line.translation.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = line.translation,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = if (isActive) SenjaOrange.copy(alpha = 0.95f) else TextMuted,
+                            fontSize = if (isActive) 11.sp else 9.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Leaf gradient seekbar (cyan to sunset orange): only this composable
+ * collects playback position, so position ticks never recompose the player.
+ */
+@Composable
+private fun NowPlayingSeekBar(
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
+    durationMs: Long,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentPositionMs by currentPositionFlow.collectAsStateWithLifecycle()
+    var dragFraction by remember { mutableFloatStateOf(-1f) }
+    val positionFraction = if (durationMs > 0) {
+        (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val fraction = if (dragFraction >= 0f) dragFraction else positionFraction
+    val displayMs = if (dragFraction >= 0f && durationMs > 0) {
+        (dragFraction * durationMs).toLong()
+    } else currentPositionMs
+
+    Column(modifier = modifier) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .testTag("now_playing_slider")
+                .pointerInput(durationMs) {
+                    if (durationMs <= 0) return@pointerInput
+                    detectTapGestures { offset ->
+                        val f = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeekTo((f * durationMs).toLong())
+                    }
+                }
+                .pointerInput(durationMs) {
+                    if (durationMs <= 0) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            if (dragFraction >= 0f) onSeekTo((dragFraction * durationMs).toLong())
+                            dragFraction = -1f
+                        },
+                        onDragCancel = { dragFraction = -1f }
+                    )
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+            )
+            // Gradient progress
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(SenjaGradientBrush)
+            )
+            // Thumb
+            Box(
+                modifier = Modifier
+                    .offset(x = (maxWidth - 16.dp) * fraction)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(2.dp, SenjaCyan, CircleShape)
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = formatMs(displayMs),
+                style = MaterialTheme.typography.bodySmall.copy(color = SenjaCyanLight)
+            )
+            Text(
+                text = formatMs(durationMs),
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
+            )
+        }
+    }
+}
+
+/** Queue (Antrian) sheet: collects the queue only while it is open. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueBottomSheet(
+    queueFlow: kotlinx.coroutines.flow.StateFlow<List<Song>>,
+    currentSongId: Long,
+    isPlaying: Boolean,
+    onPlayQueueSong: (Song) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val queue by queueFlow.collectAsStateWithLifecycle()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xF20D1620),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SenjaCyan.copy(alpha = 0.6f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.QueueMusic,
+                    contentDescription = null,
+                    tint = SenjaOrange,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Antrian",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${queue.size} lagu",
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (queue.isEmpty()) {
+                Text(
+                    text = "Antrian kosong. Putar lagu untuk mengisi antrian.",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(queue, key = { index, queued -> "${queued.id}_$index" }) { _, queued ->
+                        val isCurrent = queued.id == currentSongId
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .senjaGlass(
+                                    RoundedCornerShape(16.dp),
+                                    tintAlpha = if (isCurrent) 0.38f else 0.55f,
+                                    borderBrush = if (isCurrent) GlassBorderBrush else GlassBorderBrushSoft
+                                )
+                                .clickable { onPlayQueueSong(queued) }
+                                .testTag("queue_item_${queued.id}"),
+                            color = Color.Transparent,
+                            shadowElevation = 0.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .border(1.dp, GlassBorderBrushSoft, RoundedCornerShape(11.dp))
+                                        .background(CardSurfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = queued.toCoverModel(),
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                        error = rememberVectorPainter(Icons.Default.MusicNote)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = queued.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = if (isCurrent) SenjaCyanLight else TextPrimary,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${queued.artist} • ${queued.durationFormatted}",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = TextSecondary,
+                                            fontSize = 11.sp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.Default.Pause,
+                                        contentDescription = "Sedang diputar",
+                                        tint = SenjaOrange,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
