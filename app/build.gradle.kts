@@ -13,8 +13,8 @@ android {
     applicationId = "com.aistudio.auraaudio.player"
     minSdk = 24
     targetSdk = 36
-    versionCode = 545
-    versionName = "4.2.6-beta.1"
+    versionCode = 546
+    versionName = "1.0.0-beta.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
