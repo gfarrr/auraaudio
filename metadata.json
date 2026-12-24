@@ -1,0 +1,5 @@
+{
+  "name": "AuraAudio",
+  "description": "Pemutar musik offline lossless dengan equalizer 10-band, lirik otomatis, dan antarmuka dark mode modern.",
+  "requestFramePermissions": []
+}
