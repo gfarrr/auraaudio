@@ -147,6 +147,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     val isPlaying: StateFlow<Boolean> = audioEngine.isPlaying
     val fftBands: StateFlow<FloatArray> = audioEngine.fftBands
+
+    private var fftConsumerCount = 0
+
+    /** Called by visualizer leaves as they enter/leave composition. */
+    fun setFftVisible(visible: Boolean) {
+        synchronized(this) {
+            fftConsumerCount = (fftConsumerCount + if (visible) 1 else -1).coerceAtLeast(0)
+            audioEngine.isFftVisible = fftConsumerCount > 0
+        }
+    }
     val currentPosition: StateFlow<Long> = audioEngine.currentPosition
     val duration: StateFlow<Long> = audioEngine.duration
 
