@@ -72,6 +72,11 @@ class AudioEngine(private val context: Context) {
 
     private val engineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
     private var synthFftJob: kotlinx.coroutines.Job? = null
+
+    // Set by the UI while a spectrum visualizer is actually on screen.
+    // The synthetic FFT loop idles when nobody can see it.
+    @Volatile
+    var isFftVisible: Boolean = false
     private var lastHardwareFftTimestamp = 0L
 
     private val bandStartFreqs = FloatArray(32)
@@ -624,11 +629,13 @@ class AudioEngine(private val context: Context) {
         synthFftJob?.cancel()
         synthFftJob = engineScope.launch {
             while (isActive && _isPlaying.value) {
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastHardwareFftTimestamp > 250L) {
-                    generateSyntheticFftBands(now)
+                if (isFftVisible) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastHardwareFftTimestamp > 250L) {
+                        generateSyntheticFftBands(now)
+                    }
                 }
-                delay(20L)
+                delay(33L) // ~30fps, matches the visualizer pacing
             }
         }
     }
