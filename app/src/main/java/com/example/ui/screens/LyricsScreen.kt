@@ -33,16 +33,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.LrcLine
 import com.example.model.Song
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.*
 import com.example.util.LyricsTranslator
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsScreen(
     song: Song?,
     lyricsLines: List<LrcLine>,
-    currentPositionMs: Long,
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
     isFetchingLyrics: Boolean,
     onSeekTo: (Long) -> Unit,
     onSyncOnlineClick: () -> Unit,
@@ -51,37 +51,13 @@ fun LyricsScreen(
     onTranslationLanguageChange: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
     var showEditDialog by remember { mutableStateOf(false) }
     var manualLyricsInput by remember { mutableStateOf("") }
     var showLangMenu by remember { mutableStateOf(false) }
 
-    // Find active lyric index based on current position
-    val activeIndex = remember(lyricsLines, currentPositionMs) {
-        if (lyricsLines.isEmpty()) -1
-        else {
-            val idx = lyricsLines.indexOfLast { it.timeMs <= currentPositionMs }
-            if (idx >= 0) idx else 0
-        }
-    }
-
-    // Auto scroll active lyric into center view smoothly
-    LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0 && activeIndex < lyricsLines.size) {
-            coroutineScope.launch {
-                listState.animateScrollToItem(
-                    index = activeIndex,
-                    scrollOffset = -220
-                )
-            }
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .padding(horizontal = 16.dp)
             .testTag("lyrics_screen")
     ) {
@@ -218,82 +194,16 @@ fun LyricsScreen(
                 }
             }
         } else {
-            // Synchronized Lyric Lines List with Smooth Motion
-            LazyColumn(
-                state = listState,
+            // Synchronized lines: leaf collects position so the header and
+            // surrounding screen do not recompose on every position tick.
+            SyncedLyricsList(
+                lyricsLines = lyricsLines,
+                currentPositionFlow = currentPositionFlow,
+                onSeekTo = onSeekTo,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(vertical = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                itemsIndexed(lyricsLines) { index, line ->
-                    val isActive = index == activeIndex
-
-                    val animatedScale by animateFloatAsState(
-                        targetValue = if (isActive) 1.12f else 0.94f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        ),
-                        label = "lyricScale"
-                    )
-
-                    val animatedAlpha by animateFloatAsState(
-                        targetValue = if (isActive) 1f else 0.45f,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "lyricAlpha"
-                    )
-
-                    val animatedColor by animateColorAsState(
-                        targetValue = if (isActive) NeonCyan else TextSecondary,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "lyricColor"
-                    )
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .scale(animatedScale)
-                            .alpha(animatedAlpha)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                if (line.timeMs > 0) {
-                                    onSeekTo(line.timeMs)
-                                }
-                            }
-                            .testTag("lyric_line_$index"),
-                        color = if (isActive) CardSurfaceElevated else Color.Transparent
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = line.text,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = animatedColor,
-                                    fontSize = if (isActive) 21.sp else 16.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            )
-                            if (!line.translation.isNullOrEmpty()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = line.translation,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Normal,
-                                        color = if (isActive) NeonPink.copy(alpha = 0.9f) else TextMuted,
-                                        fontSize = if (isActive) 14.sp else 12.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                    .weight(1f)
+            )
         }
     }
 
@@ -337,5 +247,113 @@ fun LyricsScreen(
             },
             containerColor = CardSurface
         )
+    }
+}
+
+
+/** Leaf synced-lyrics list: only this composable collects playback position. */
+@Composable
+private fun SyncedLyricsList(
+    lyricsLines: List<LrcLine>,
+    currentPositionFlow: kotlinx.coroutines.flow.StateFlow<Long>,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentPositionMs by currentPositionFlow.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    val activeIndex = remember(lyricsLines, currentPositionMs) {
+        if (lyricsLines.isEmpty()) -1
+        else {
+            val idx = lyricsLines.indexOfLast { it.timeMs <= currentPositionMs }
+            if (idx >= 0) idx else 0
+        }
+    }
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0 && activeIndex < lyricsLines.size) {
+            listState.animateScrollToItem(
+                index = activeIndex,
+                scrollOffset = -220
+            )
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        itemsIndexed(lyricsLines) { index, line ->
+            val isActive = index == activeIndex
+
+            val animatedScale by animateFloatAsState(
+                targetValue = if (isActive) 1.12f else 0.94f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow
+                ),
+                label = "lyricScale"
+            )
+
+            val animatedAlpha by animateFloatAsState(
+                targetValue = if (isActive) 1f else 0.45f,
+                animationSpec = tween(durationMillis = 300),
+                label = "lyricAlpha"
+            )
+
+            val animatedColor by animateColorAsState(
+                targetValue = if (isActive) SenjaCyanLight else TextSecondary,
+                animationSpec = tween(durationMillis = 300),
+                label = "lyricColor"
+            )
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scale(animatedScale)
+                    .alpha(animatedAlpha)
+                    .then(
+                        if (isActive) Modifier.senjaGlass(RoundedCornerShape(18.dp), tintAlpha = 0.42f, borderBrush = GlassBorderBrush)
+                        else Modifier.clip(RoundedCornerShape(18.dp))
+                    )
+                    .clickable {
+                        if (line.timeMs > 0) {
+                            onSeekTo(line.timeMs)
+                        }
+                    }
+                    .testTag("lyric_line_$index"),
+                color = Color.Transparent,
+                shadowElevation = 0.dp
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = line.text,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = animatedColor,
+                            fontSize = if (isActive) 21.sp else 16.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    )
+                    if (!line.translation.isNullOrEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = line.translation,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Normal,
+                                color = if (isActive) SenjaOrange.copy(alpha = 0.95f) else TextMuted,
+                                fontSize = if (isActive) 14.sp else 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 }

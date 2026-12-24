@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.EqPreset
-import com.example.ui.components.RealtimeSpectrumVisualizer
+import com.example.ui.components.RealtimeSpectrumVisualizerLeaf
 import com.example.ui.theme.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -54,7 +54,8 @@ fun EqualizerScreen(
     trebleBoost: Int,
     isBitPerfect: Boolean,
     isPlaying: Boolean,
-    fftBands: FloatArray = FloatArray(32) { 0f },
+    fftBandsFlow: kotlinx.coroutines.flow.StateFlow<FloatArray>? = null,
+    onFftVisibilityChange: ((Boolean) -> Unit)? = null,
     customPresets: List<EqPreset> = emptyList(),
     pinnedPresetNames: Set<String> = emptySet(),
     favoritePresetNames: Set<String> = emptySet(),
@@ -151,7 +152,6 @@ fun EqualizerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .padding(horizontal = 16.dp)
             .verticalScroll(scrollState)
             .testTag("equalizer_screen")
@@ -208,16 +208,31 @@ fun EqualizerScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // Spectrum visualizer (leaf: collects FFT itself, ~30fps, visible only)
+        if (fftBandsFlow != null) {
+            RealtimeSpectrumVisualizerLeaf(
+                isPlaying = isPlaying,
+                fftBandsFlow = fftBandsFlow,
+                bandGains = bandGains,
+                bassBoost = bassBoost,
+                trebleBoost = trebleBoost,
+                height = 56.dp,
+                onVisibilityChange = onFftVisibilityChange
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         // Bit-Perfect Lossless Liquid Glass Toggle Card
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp)),
-            color = CardSurface,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (isBitPerfect) LosslessGold else BorderSubtle
-            )
+                .senjaGlass(
+                    RoundedCornerShape(20.dp),
+                    tintAlpha = 0.5f,
+                    borderBrush = if (isBitPerfect) GlassBorderBrush else GlassBorderBrushSoft
+                ),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
@@ -611,13 +626,9 @@ fun EqualizerScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x33FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -1199,7 +1210,7 @@ fun VerticalEqFader(
                 .width(28.dp)
                 .height(140.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF121422))
+                .background(Color(0x80121C28))
                 .border(0.5.dp, BorderSubtle, RoundedCornerShape(10.dp))
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput

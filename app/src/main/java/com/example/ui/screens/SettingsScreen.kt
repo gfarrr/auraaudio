@@ -54,7 +54,6 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .padding(horizontal = 16.dp)
             .verticalScroll(scrollState)
             .testTag("settings_screen")
@@ -80,13 +79,9 @@ fun SettingsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,7 +98,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium.copy(color = TextPrimary, fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            if (isLightTheme) "Tema Terang Cerah Imut Keunguan 🌸" else "Tema Gelap Amoled Modern",
+                            if (isLightTheme) "Tema Terang Cerah Imut Keunguan 🌸" else "Tema Gelap Senja Cyan Liquid Glass",
                             style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                         )
                     }
@@ -167,14 +162,10 @@ fun SettingsScreen(
             onClick = { showAudioEngineDialog = true },
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                )
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f)
                 .testTag("audio_engine_settings_card"),
-            color = CardSurface
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,13 +343,9 @@ fun SettingsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,13 +427,9 @@ fun SettingsScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(
-                        1.dp,
-                        Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x11FFFFFF))),
-                        RoundedCornerShape(20.dp)
-                    ),
-                color = CardSurface
+                    .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+                color = Color.Transparent,
+                shadowElevation = 0.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -517,13 +500,9 @@ fun SettingsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x33FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -561,13 +540,9 @@ fun SettingsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x33FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -637,13 +612,9 @@ fun SettingsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x33FFFFFF), Color(0x11FFFFFF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(

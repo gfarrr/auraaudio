@@ -217,7 +217,6 @@ fun SongsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .padding(horizontal = 16.dp)
             .testTag("songs_screen")
     ) {
@@ -334,7 +333,7 @@ fun SongsScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardSurface,
                 unfocusedContainerColor = CardSurface,
-                focusedBorderColor = PrimaryPurple,
+                focusedBorderColor = SenjaCyan,
                 unfocusedBorderColor = BorderSubtle,
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary
@@ -504,8 +503,7 @@ fun SongsScreen(
                         .fillMaxHeight()
                         .width(22.dp)
                         .padding(vertical = 4.dp)
-                        .background(CardSurface.copy(alpha = 0.9f), shape = RoundedCornerShape(12.dp))
-                        .border(0.5.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                        .senjaGlass(RoundedCornerShape(12.dp), tintAlpha = 0.55f)
                         .pointerInput(alphabetIndexMap) {
                             detectVerticalDragGestures(
                                 onDragStart = { offset ->
@@ -705,7 +703,7 @@ fun SongsScreen(
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0x22EC4899),
+                        color = Color(0x22FB923C),
                         border = androidx.compose.foundation.BorderStroke(1.dp, NeonPink.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -818,17 +816,18 @@ fun SongItemRow(
                 scaleX = rowScale
                 scaleY = rowScale
             }
-            .clip(RoundedCornerShape(14.dp))
+            .senjaGlass(
+                RoundedCornerShape(18.dp),
+                tintAlpha = if (isCurrent) 0.38f else 0.52f,
+                borderBrush = if (isCurrent) GlassBorderBrush else GlassBorderBrushSoft
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
             ) { onClick() }
             .testTag("song_item_${song.id}"),
-        color = if (isCurrent) CardSurfaceElevated else CardSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isCurrent) PrimaryPurple else BorderSubtle
-        )
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -837,8 +836,9 @@ fun SongItemRow(
             // Thumbnail / Icon
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .border(1.dp, GlassBorderBrushSoft, RoundedCornerShape(13.dp))
                     .background(if (isCurrent) PrimaryPurple.copy(alpha = 0.3f) else CardSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {

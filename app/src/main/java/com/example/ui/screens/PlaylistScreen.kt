@@ -82,7 +82,6 @@ fun PlaylistScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .padding(horizontal = 16.dp)
             .testTag("playlist_screen")
     ) {
@@ -92,13 +91,9 @@ fun PlaylistScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(Color(0x44A000FF), Color(0x2200F0FF))),
-                    RoundedCornerShape(20.dp)
-                ),
-            color = CardSurface
+                .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f),
+            color = Color.Transparent,
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -520,15 +515,11 @@ private fun PlaylistFolderCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(Color(0x33A000FF), Color(0x1100F0FF))),
-                RoundedCornerShape(20.dp)
-            )
+            .senjaGlass(RoundedCornerShape(20.dp), tintAlpha = 0.5f)
             .clickable { onManageClick() }
             .testTag("playlist_item_${playlist.id}"),
-        color = CardSurface
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -650,9 +641,9 @@ private fun StorageFolderCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp)),
-        color = CardSurface
+            .senjaGlass(RoundedCornerShape(18.dp), tintAlpha = 0.5f),
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -711,10 +702,10 @@ private fun FavoriteSongRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .senjaGlass(RoundedCornerShape(16.dp), tintAlpha = 0.52f)
             .clickable { onPlayClick() },
-        color = CardSurface,
-        border = BorderStroke(0.5.dp, BorderSubtle)
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(12.dp),

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.senjaBackdrop
 
 data class AppLoadingState(
     val progress: Float = 0f,
@@ -97,7 +98,7 @@ fun LoadingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black) // AMOLED Pure Black
+            .senjaBackdrop()
             .graphicsLayer { alpha = animatedScreenAlpha }
             .testTag("loading_screen"),
         contentAlignment = Alignment.Center
@@ -124,7 +125,7 @@ fun LoadingScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF8E80FF).copy(alpha = 0.35f),
+                                    Color(0xFF22D3EE).copy(alpha = 0.35f),
                                     Color(0xFF00E5FF).copy(alpha = 0.15f),
                                     Color.Transparent
                                 )
@@ -138,12 +139,12 @@ fun LoadingScreen(
                     modifier = Modifier
                         .size(88.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF121216))
+                        .background(Color(0xCC121C28))
                         .border(
                             width = 1.5.dp,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    Color(0xFF8E80FF).copy(alpha = 0.8f),
+                                    Color(0xFF22D3EE).copy(alpha = 0.8f),
                                     Color(0xFF00E5FF).copy(alpha = 0.5f)
                                 )
                             ),
@@ -207,7 +208,7 @@ fun LoadingScreen(
                         brush = Brush.sweepGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xFF8E80FF),
+                                Color(0xFF22D3EE),
                                 Color(0xFF00E5FF)
                             )
                         ),
@@ -255,7 +256,7 @@ fun LoadingScreen(
                     .width(220.dp)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E1E26))
+                    .background(Color(0xCC1B2A3A))
             ) {
                 Box(
                     modifier = Modifier
@@ -265,8 +266,8 @@ fun LoadingScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFF7C4DFF),
-                                    Color(0xFF8E80FF),
+                                    Color(0xFFFB923C),
+                                    Color(0xFF22D3EE),
                                     Color(0xFF00E5FF)
                                 )
                             )
