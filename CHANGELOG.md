@@ -1,5 +1,11 @@
 # Changelog
 
+### v1.0.0-beta.3 (Build 548) — 24 Desember 2026
+
+- Memperbaiki kegagalan build akibat argumen `onFftVisibilityChange` yang tertulis ganda pada pemanggilan layar Equalizer.
+- Visualizer pada pemutar penuh kini melaporkan visibilitasnya agar spektrum berjalan saat pemutar penuh terbuka.
+- Seluruh perubahan tampilan Senja Cyan Liquid Glass, peningkatan responsivitas, dan perbaikan dependensi animasi dari beta sebelumnya tetap disertakan.
+
 ### v1.0.0-beta.2 (Build 547) — 24 Desember 2026
 
 - Memperbaiki kegagalan build: dependensi animasi Compose kini dinyatakan langsung melalui BOM agar AnimatedContent dan transisi antarmuka terkompilasi dengan benar.
