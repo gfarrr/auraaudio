@@ -1,5 +1,11 @@
 # Changelog
 
+### v1.0.0-beta.2 (Build 547) — 24 Desember 2026
+
+- Memperbaiki kegagalan build: dependensi animasi Compose kini dinyatakan langsung melalui BOM agar AnimatedContent dan transisi antarmuka terkompilasi dengan benar.
+- Membersihkan impor animasi yang tidak terpakai pada pemutar penuh.
+- Seluruh perubahan tampilan Senja Cyan Liquid Glass dan peningkatan responsivitas dari beta.1 tetap disertakan.
+
 ### v1.0.0-beta.1 (Build 546) — 24 Desember 2026
 
 - Penomoran versi AuraAudio dimulai ulang dari 1.0.0; build tetap naik agar dapat dipasang di atas versi sebelumnya.
