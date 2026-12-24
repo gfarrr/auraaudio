@@ -2,21 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Default Static Palette
-val DarkAmoledBackground = Color(0xFF08090E)
-val DarkCardSurface = Color(0xFF131622)
-val DarkCardSurfaceElevated = Color(0xFF1B1E2E)
+// Senja Cyan (Keepbox) dark palette: cyan meets sunset orange on deep navy.
+// Token names are kept from the previous palette so every screen follows
+// without touching feature logic; only the values changed.
+val SenjaCyan = Color(0xFF22D3EE)
+val SenjaCyanLight = Color(0xFF7DEFFC)
+val SenjaCyanDeep = Color(0xFF0891B2)
+val SenjaOrange = Color(0xFFFB923C)
+val SenjaOrangeDeep = Color(0xFFF97316)
+val SenjaAmber = Color(0xFFFBBF24)
 
-val StaticPrimaryPurple = Color(0xFF8B5CF6)
-val StaticPrimaryPurpleGlow = Color(0xFFA78BFA)
-val StaticNeonCyan = Color(0xFF06B6D4)
-val StaticNeonPink = Color(0xFFEC4899)
-val StaticLosslessGold = Color(0xFFF59E0B)
+val DarkAmoledBackground = Color(0xFF070B12)
+// Translucent tints: surfaces let the Senja backdrop glow show through,
+// which is what makes them read as frosted glass instead of flat cards.
+val DarkCardSurface = Color(0xC7121C28)
+val DarkCardSurfaceElevated = Color(0xD91B2A3A)
 
-val DarkTextPrimary = Color(0xFFF3F4F6)
-val DarkTextSecondary = Color(0xFF9CA3AF)
-val DarkTextMuted = Color(0xFF6B7280)
+val StaticPrimaryPurple = SenjaCyanDeep
+val StaticPrimaryPurpleGlow = SenjaCyanLight
+val StaticNeonCyan = SenjaCyan
+val StaticNeonPink = SenjaOrange
+val StaticLosslessGold = SenjaAmber
 
-val DarkBorderSubtle = Color(0xFF262B3D)
-val DarkActivePillColor = Color(0xFF2D234A)
+val DarkTextPrimary = Color(0xFFF2F7FA)
+val DarkTextSecondary = Color(0xFFA7BAC6)
+val DarkTextMuted = Color(0xFF72879A)
 
+val DarkBorderSubtle = Color(0x2E7DEFFC)
+val DarkActivePillColor = Color(0x3322D3EE)
